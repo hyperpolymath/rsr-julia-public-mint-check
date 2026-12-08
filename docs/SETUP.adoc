@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+= Setting up rsr-julia-public-mint-check by hand
+:toc:
+:toclevels: 2
+
+This is the complete manual route: every step, in order, with nothing assumed.
+You do not need it if you use `./launcher.sh --setup` (or ask an AI, see
+link:AI_INSTALLATION_GUIDE.adoc[AI_INSTALLATION_GUIDE.adoc]), but those do
+exactly what is written here, so this page is also what to read when they stop.
+
+[horizontal]
+Repository:: https://github.com/hyperpolymath/rsr-julia-public-mint-check
+Kind:: library (idris2, zig)
+Toolchain declared in:: `mise.toml` (versions `latest`, made concrete in `mise.lock`), and
+`build/manifest.scm` / `build/guix.scm` / `build/channels.scm` for Guix
+Every command below is also a `just` recipe:: run `just` to list them
+
+[[prerequisites]]
+== 1. Prerequisites
+
+You need three things from your operating system. Everything else is installed
+for you in step 3.
+
+[cols="1,2,3"]
+|===
+|Tool |Why |Install
+
+|git
+|to fetch the repository
+|Fedora `sudo dnf install git` · Debian/Ubuntu `sudo apt install git` · macOS `xcode-select --install` · Windows `winget install Git.Git`
+
+|a C toolchain
+|some language toolchains link native code
+|Fedora `sudo dnf install gcc` · Debian/Ubuntu `sudo apt install build-essential` · macOS (included with the Xcode tools above) · Windows: use WSL2
+
+|mise
+|installs every other tool at the version this repo declares
+|macOS `brew install mise` · Fedora `sudo dnf copr enable jdxcode/mise && sudo dnf install mise` · Windows `winget install jdx.mise` · Debian/Ubuntu and the rest: https://mise.jdx.dev/installing-mise.html — or download the installer, read it, then run it: `curl -fsSLo mise-install.sh https://mise.run && less mise-install.sh && sh mise-install.sh`. Then follow the one line it prints to activate it in your shell
+|===
+
+NOTE: On Windows, use WSL2 (`wsl --install`) and follow the Linux steps inside
+it. The launcher detects the platform and says so in `./launcher.sh --version`.
+
+=== System packages for Idris2
+
+Idris2 is built by pack on top of Chez Scheme and GMP, which come from your OS:
+
+* Fedora: `sudo dnf install chez-scheme gmp-devel`
+* Debian/Ubuntu: `sudo apt install chezscheme libgmp-dev`
+* macOS: `brew install chezscheme gmp`
+
+The Guix development shell (`build/manifest.scm`) already includes both.
+
+== 2. Get the code
+
+[source,bash]
+----
+git clone https://github.com/hyperpolymath/rsr-julia-public-mint-check.git
+cd rsr-julia-public-mint-check
+----
+
+Or with OPSM, the odds-and-sods package manager (see <<opsm>>):
+`opsm install https://github.com/hyperpolymath/rsr-julia-public-mint-check.git --registry git`
+
+TIP: To start a *new* project from this template, use GitHub's *Use this template*
+button (or clone as above), install the toolchain (step 3), then run
+`mise exec -- just repo-init` (plain `just repo-init` once mise is activated);
+it fills every placeholder token, and needs the toolchain's yq to keep the container
+configs KYAML (it stops before writing anything without one). The steps below work
+the same afterwards.
+
+== 3. Install the toolchain
+
+[source,bash]
+----
+mise trust          # allow this repository's mise.toml
+mise install        # installs everything mise.toml lists, at mise.lock's versions
+----
+
+The `just` commands from here on expect the toolchain on `PATH`: activate mise in
+your shell (`eval "$(mise activate bash)"`, or your shell's equivalent), or run each
+one as `mise exec -- just …`.
+
+That installs:
+
+[cols="1,2,3"]
+|===
+|Language |Tools |If mise cannot supply it
+
+|idris2 |`idris2` |not a mise tool: install pack (https://github.com/stefan-hoeck/idris2-pack#installation), then `pack install-app idris2`
+|zig |`zig` |https://ziglang.org/download/ or Guix `zig`
+|(recipes) |`just`, `shellcheck` |your OS package manager, e.g. `dnf install just ShellCheck`
+|===
+
+`just` itself is installed by `mise install`. Without mise, install just from your
+OS instead (`dnf install just`, `brew install just`, `cargo install just`); this
+repository needs just 1.42 or newer.
+
+== 4. Set it up
+
+[source,bash]
+----
+just setup
+----
+
+`just setup` repeats step 3 (harmless), fetches this repository's own
+dependencies (idris2, zig), and finishes by running `just doctor`.
+
+== 5. Check it
+
+[source,bash]
+----
+just doctor         # PASS / WARN / FAIL for every requirement, with the fix for each
+----
+
+`just doctor` exits 0 when nothing FAILs. A WARN is advice, not a failure.
+Every code it prints is explained in <<troubleshooting>>.
+
+== 6. Use it
+
+[source,bash]
+----
+just build          # build
+just test           # run the tests
+just bench          # run the benchmarks (says N/A when there are none)
+just eval           # tests + benchmarks with timings, saved under .eval/
+just run            # run it (says N/A for a library)
+just config-show    # where the toolchain and config are declared
+----
+
+Anything that does not apply to a library says so and exits 0; nothing is faked.
+
+[#docs-only]
+=== Documentation-only repositories (`:archetype "docs"`)
+
+`just quality` treats "N/A" as a failure: a verb that ran nothing for any detected
+language is not a pass. A repository with no code at all (so `fmt-check` and
+`lint` have nothing to run) can still pass `quality`, but only by *declaring* itself
+documentation-only. Both conditions must hold:
+
+. *Declaration* — `.machine_readable/descriptiles/provisioning_praxis.deed` says
+  `:archetype "docs"`. An empty `:archetype ""` that the engine merely _infers_ as
+  docs does not count: an inference is not a declaration.
+. *Evidence* — language detection reports exactly `docs` and nothing else, _and_ a scan of the
+  whole tree (no depth limit; `.git`, `node_modules`, `target`, `vendor`, `third_party` excluded)
+  finds no code marker (`Cargo.toml`, `package.json`, `build.zig`, `*.ipkg`, ...) or source file
+  (`*.rs`, `*.js`, `*.mjs`, `*.cjs`, `*.py`, `*.sh`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
+  `*.adb`, `*.ads`). Detection alone is depth-limited, so a nested crate would otherwise slip through.
+  Shell, Python and CommonJS count as code (`*.sh`, `*.py`, `*.cjs`). Scripts a repository carries to
+  build, test and check itself are not product: they are declared as tooling (below), never exempted.
+
+==== Declared tooling (shell is tooling, not product)
+
+[source,lisp]
+----
+(tooling
+  (set :paths ("tests/**/*.sh" "scripts/**/*.sh") :check "shell")
+  (set :paths ("scripts/**/*.js") :check "js"))
+----
+
+`:check` is a closed enum: `"shell"` runs `bash -n` and `shellcheck` on every matched `*.sh`; `"js"` runs a
+`bun build --no-bundle` syntax check on every matched `*.js`, `*.mjs`, `*.cjs`. Anything else is a shape error
+and `quality` fails. The whole-tree scan for the docs-only claim excludes declared workspace paths and the
+files a tooling set matches, and nothing else, so a new script outside every set fails the claim and is named.
+The tooling gate runs on every `quality` (every archetype) and is never skipped: a failing check, a path that
+matches no file (stale), a file whose extension does not fit the set's `:check` (a `.rs` in a `"shell"` set),
+or a missing `shellcheck` fails. Tooling is read through the same pinned parser as every declaration, so a
+commented-out clause declares nothing. Globs use shell semantics, the same as plasma's rule: `*`, `?` and `[…]` never cross `/` and do not match a leading dot, and a `**` component matches zero or more directories, so `build/just/*.sh` does not cover `build/just/sub/x.sh` (write `build/just/**/*.sh`). `:paths` must be a non-empty list of relative globs without `..`, and `(tooling …)` may appear once; anything else is a shape error. `scripts/tooling-default.sh` prints the clause for the scripts a
+repository ships (only paths that match a file now); `--uncovered` lists the scripts it does not cover; `--into DEED` writes the clause into a deed, and `just repo-init` does that at mint, after the archetype prune and the overlay, so a minted repository starts with its shell declared and shellchecked (an existing `(tooling …)` is kept as written).
+
+Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
+documentation-only (:archetype "docs") and no code language detected`, and the
+summary says the verbs were exempt, not that they ran. `hygiene` and `test` still
+run and must pass, and a verb that exits non-zero fails whether exempt or not.
+If a declared-docs repository grows a `Cargo.toml`, `package.json`, `build.zig`
+or any other language marker, `quality` fails and names the detected languages:
+remove the `"docs"` declaration (set the real archetype) or wire the verbs.
+
+*Minting one.* `just repo-init docs` writes this declaration and prunes at mint what such a
+repository must not carry: the Zig/Idris2 interface seam and the template's sample ABI proofs, each
+removal recorded in the minted deed's `(variant (paths :removed))`. The template code the machinery
+still runs stays, declared as workspaces below and wired to real checks (`rustfmt`, `clippy`, a build and a
+behaviour check of each `scripts/*.rs` helper; `idris2 --check` on the Coaptation proof, which fails
+closed without idris2). See `archetypes/README.adoc` (the `docs` archetype) and `tests/e2e/docs_mint_test.sh`.
+
+==== Declared sub-workspaces
+
+A documentation repository that carries one code part (say a Rust crate under
+`experiments/`) declares that part instead of giving up the `"docs"` declaration. In
+`provisioning_praxis.deed`, beside `:archetype`:
+
+[source,lisp]
+----
+(workspaces
+  (workspace :path "experiments/text-roundtrip-wasm" :archetype "library"))
+----
+
+Then `just quality`:
+
+. runs the root verbs as above; the root's whole-tree scan excludes exactly the declared
+  workspace paths and nothing else, so code anywhere else still fails;
+. runs `fmt-check`, `lint` and `test` again for each workspace, with the workspace directory as
+  the provisioning root (languages detected inside it), one `══ workspace … ══` section each;
+  N/A fails unless that workspace declares `:archetype "docs"` and holds no code. (`hygiene` is
+  repository-wide and runs once, at the root.)
+. fails if any workspace fails, if a declared path is missing, if a `"docs"` workspace holds
+  code, if a non-docs workspace holds none (a stale declaration), or if a declaration does
+  not parse. A malformed line is never ignored.
+
+The policy is repo-owned, in `scripts/quality-policy.sh`; the vendored provisioning engine
+carries none. It reads each verb's typed outcome, the engine's
+`PROVISION-RESULT verb=<v> outcome=<ran|na|override> …` line on stderr, not the prose. An engine
+that does not yet emit it is classified by the "N/A for" text, and the script says so loudly
+(`TRANSITIONAL: …`). Declarations live in `provisioning_praxis.deed`, the repo's provisioning
+facts. They are read through canon's deed parser (`deed_lint.js --ast-json`, deed.abnf), pinned by SHA-256
+(`scripts/deed-lint-pin.sh`: `$DEED_LINT`, else `$STANDARDS_DIR`, else the pinned standards commit fetched
+over HTTPS; `DEED_LINT_FETCH=0` forbids fetching), never by grep, so a comment or odd spacing declares nothing.
+This needs `bun`. If the parser is missing, unpinned, or the deed does not parse, `quality` FAILS naming the
+cause: there is no fallback for a declaration that grants an exemption. Self-test: `tests/quality-gate-test.sh`.
+
+== 7. Keep it current
+
+[source,bash]
+----
+just toolchain-refresh   # mise up --bump, re-lock mise.lock, re-pin build/channels.scm
+just heal                # re-apply safe fixes if something drifted
+----
+
+[[guix]]
+== The Guix route (alternative to steps 3–4)
+
+With GNU Guix installed you can skip mise for everything Guix packages:
+
+[source,bash]
+----
+guix shell -m build/manifest.scm   # the development shell
+guix time-machine -C build/channels.scm -- shell -m build/manifest.scm   # the exact, pinned Guix
+guix build -f build/guix.scm   # the package
+----
+
+Tools Guix does not package: idris2 (via pack). The Guix shell includes mise, so
+inside it run `mise install` for those. `just dev-shell` picks Guix when it is present and mise
+when it is not.
+
+[[opsm]]
+== OPSM (odds-and-sods package manager)
+
+[source,bash]
+----
+opsm install https://github.com/hyperpolymath/rsr-julia-public-mint-check.git --registry git
+----
+
+rsr-julia-public-mint-check has no registry package, so OPSM fetches it through its git
+adapter; then provision it with `./launcher.sh --setup`. To get OPSM itself
+(Erlang/OTP 26+ and Elixir 1.16+ required):
+
+[source,bash]
+----
+git clone https://github.com/hyperpolymath/odds-and-sods-package-manager.git
+cd odds-and-sods-package-manager/opsm_ex
+mix deps.get && mix escript.build
+install -m 0755 opsm ~/.local/bin/opsm
+opsm --version
+----
+
+`just opsm` prints the same instructions.
+
+[[troubleshooting]]
+== Troubleshooting
+
+Run `just doctor`, find the code it printed, apply the fix. `just heal` applies
+every fix marked *auto* for you.
+
+[cols="1,3,3,1"]
+|===
+|Code |Meaning |Fix |Auto
+
+|PV-E01 |git is not installed |Install git (step 1) |no
+|PV-E02 |just is missing or older than 1.42 |`mise use -g just@latest` |no
+|PV-E03 |a tool in mise.toml is not installed |`just setup` (or `mise install`) |yes
+|PV-E10 |a language toolchain binary is missing |`just setup`; the doctor line names the manual route |yes, via mise
+|PV-E11 |a system dependency from the provisioning deed is missing |install it from your OS (see <<prerequisites>>) |no
+|PV-E20 |mise.toml is missing |restore it: `git checkout -- mise.toml` |no
+|PV-E27 |launcher.sh is not executable |`chmod +x launcher.sh` |yes
+|PV-E40 |neither Guix nor mise is installed, so there is no dev shell |install mise (step 1) |no
+|PV-E41 |`just toolchain-refresh` could not regenerate `build/guix/crates.scm`: the Guix crate importer defined fewer crates than `Cargo.lock` lists (often a network failure or a crate not yet on crates.io) |re-run `just toolchain-refresh`; the error is printed after the code. The old file is kept, so the build is unaffected |no
+|PV-E50 |this repository's own `doctor-local` checks failed |read the output above the summary line; the recipe is in the Justfile |no
+|PV-E51 |`build/just/doctor-local.sh` exited before its end (an `exit` or a failing command under `set -e`) |the doctor names the exit status; fix the script so it reports with pass/warn/fail instead of exiting |no
+|PV-W01 |mise is not installed |install mise (step 1) |no
+|PV-W20 |mise.lock is missing, so `latest` is not concrete |`just toolchain-refresh` |yes
+|PV-W21 |both mise.toml and .mise.toml exist |merge into mise.toml, delete .mise.toml |no
+|PV-W22 |a .tool-versions file competes with mise.toml |fold it into mise.toml |no
+|PV-W23 |a mise config (mise.toml, .mise.toml, .tool-versions) pins a tool the estate does not use, or an npm:/pipx:/pip:/go: backend |remove that line |no
+|PV-W24 |a Guix file is an unfilled template |regenerate it (maintainers: `provision-set realign`) |no
+|PV-W25 |guix.scm is missing |as PV-W24 |no
+|PV-W26 |manifest.scm is missing |as PV-W24; mise still works |no
+|PV-W27 |launcher.sh is missing |as PV-W24 |no
+|PV-W28 |a setup document is missing |as PV-W24 |no
+|PV-W29 |a setup document still holds unfilled template slots |replace each `__SPEC_…__` slot with the facts for this repository |no
+|PV-W30 |a Deno manifest (`deno.json`, `deno.jsonc`, `import_map.json`) exists |a notice, not a fault: Deno is permitted (tier 2) and reads `package.json`, which stays the one manifest |no
+|PV-W31 |Nix files remain |use Guix |no
+|PV-W32 |a Makefile remains |use the Justfile |no
+|PV-W33 |Python files remain |not an estate language |no
+|PV-W34 |npm/yarn/TypeScript files remain (`package-lock.json`, `yarn.lock`, `tsconfig.json`) |keep `package.json`, and let `js-runtimes regen` write `bun.lock`, `deno.lock` and `pnpm-lock.yaml` |no
+|PV-W35 |both guix.scm and build/guix.scm exist |keep one; the engine uses build/ |no
+|===
+
+Still stuck? `just doctor > doctor.txt 2>&1` and open an issue at
+https://github.com/hyperpolymath/rsr-julia-public-mint-check/issues with that file attached.

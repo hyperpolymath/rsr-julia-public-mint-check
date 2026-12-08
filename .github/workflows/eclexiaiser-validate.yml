@@ -1,0 +1,50 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+name: "🟡 CHECK: Eclexiaiser Manifest Validation"
+
+on:
+  pull_request:
+    branches: ['**']
+  push:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  eclexiaiser-validate:
+    name: "🟡 CHECK: Validate eclexiaiser manifest"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # One script, shared with dogfood-gate.yml and the scorecards, so none of them can disagree.
+      # FAILS CLOSED: a missing manifest fails unless the repo deed declares it removed in
+      # (variant (paths :removed)), which is an explicit SKIP, never a pass.
+      - name: Check and validate eclexiaiser manifest
+        id: eclex
+        run: bash scripts/check-eclexiaiser-manifest.sh .
+
+      - name: "Write summary"
+        if: always()
+        env:
+          ECLEX_STATUS: ${{ steps.eclex.outputs.status }}
+        run: |
+          {
+            echo "## Eclexiaiser Manifest"
+            echo ""
+            case "$ECLEX_STATUS" in
+              valid)            echo ":white_check_mark: **.machine_readable/configs/eclexiaiser.toml** present and valid." ;;
+              declared-removed) echo ":ballot_box_with_check: Not applicable: the repo deed declares the manifest removed in \`(variant (paths :removed))\`. This is a skip, not a pass." ;;
+              *)                echo ":x: Eclexiaiser manifest check failed (${ECLEX_STATUS:-no status}). See the step log." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= RsrJuliaMintCheck - Citation Guide
+:toc:
+
+== BibTeX
+
+[source,bibtex]
+----
+@software{RsrJuliaMintCheck_2026,
+  author = {acceptance, RSR mint},
+  title = {RsrJuliaMintCheck},
+  year = {2026},
+  url = {https://github.com/hyperpolymath/RsrJuliaMintCheck},
+  license = {MPL-2.0}
+}
+----
+
+== Harvard Style
+
+acceptance, R. (2026) _RsrJuliaMintCheck_ [Computer software]. Available at: https://github.com/hyperpolymath/RsrJuliaMintCheck
+
+== OSCOLA
+
+RSR mint acceptance, 'RsrJuliaMintCheck' (2026) <https://github.com/hyperpolymath/RsrJuliaMintCheck>
+
+== MLA
+
+acceptance, RSR mint "RsrJuliaMintCheck." 2026, github.com/hyperpolymath/RsrJuliaMintCheck.
+
+== APA 7
+
+acceptance, R. (2026). _RsrJuliaMintCheck_ [Computer software]. GitHub. https://github.com/hyperpolymath/RsrJuliaMintCheck
+
+== See Also
+
+* link:CITATION.cff[CITATION.cff]
